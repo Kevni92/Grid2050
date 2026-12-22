@@ -78,3 +78,16 @@ test('Long run through 2050, finite balances and cable limits',()=>{
  }
  assert.equal(year(g),2051)
 })
+test('The first four missions are reachable with construction and storage scheduling',()=>{
+ const g=fresh()
+ wire(g,11,2,20);tick(g)
+ const wind=place(g,'wind',{x:850,y:270},false)
+ wire(g,wind.id,11,20);run(g,288)
+ assert.equal(g.goal,2)
+ const store=place(g,'pump',{x:460,y:450},false)
+ assert.equal(wire(g,store.id,9,110),undefined)
+ store.mode='peak'
+ run(g,900)
+ assert.ok(g.goal>=4)
+ assert.ok(g.cash>0)
+})
