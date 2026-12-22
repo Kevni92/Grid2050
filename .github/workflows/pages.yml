@@ -17,7 +17,10 @@ jobs:
       - name: Prepare static game
         run: |
           mkdir public
-          cp index.html mobile.html style.css app.js terrain.js map.js engine.js world.js icons.js public/
+          cp index.html mobile.html style.css app.js terrain.js map.js engine.js world.js icons.js research.js routing.js scenery.js public/
+          sed -i "s|app.js|app.js?v=$GITHUB_SHA|;s|style.css|style.css?v=$GITHUB_SHA|" public/index.html
+          sed -i "s|index.html|index.html?v=$GITHUB_SHA|" public/mobile.html
+          sed -i "s|\.js'|.js?v=$GITHUB_SHA'|g" public/*.js
       - uses: actions/upload-pages-artifact@v3
         with:
           path: public

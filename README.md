@@ -6,13 +6,29 @@ Arcade-Energiesimulation für Touchscreen und Maus. Start im Januar 1983, als in
 
 ## Einstieg
 
-1. Tippe auf **Lindenfeld anschließen** und starte die Leitungsplanung. Tippe auf den orange markierten Ort und bestätige den Bau. Wähle 1×.
-2. Erkunde das Windpotenzial über **Gelände → Wind**. Baue einen Windpark und verbinde ihn mit einem 20-kV-Anschluss. Bau und Leitungsplanung pausieren die Zeit.
-3. Über **Netz → Leitung** wählst du die Spannung. Berühre freie Punkte für Kurven und einen grünen Anschluss für das Ziel. Orte nehmen 20 und 0,4 kV an. Zum Wechsel zwischen anderen Ebenen brauchst du die passenden Umspannwerke. Kreuzungen sind keine Knoten.
-4. Überprüfe nachts die Versorgung und verstärke ausgelastete Abschnitte. Aktiviere bei Speichern die Abendspitze, um nachts Netzstrom zu laden. Achte auf die Lebensdauer deiner Anlagen unter **Wandel**.
-5. Gewinne die sechs Aufträge bis 2050 oder spiele danach frei weiter. Bei Geldmangel pausiere und prüfe **Finanzen**.
+1. Tippe auf **Lindenfeld anschließen → Trasse anzeigen**. Prüfe den Vorschlag und baue die Leitung. Nach dem ersten Zeitschritt gibt es die Auftragsprämie.
+2. Unter **Forschung** kannst du 1983 Abwärmenutzung entwickeln oder Windmessungen und Solarzellentests starten. Die Projektkosten werden sofort abgezogen. Es läuft immer ein Projekt. Mit 5× dauern sechs Spielmonate rund 29 Sekunden.
+3. Der Speicherauftrag schlägt ein geeignetes Ufer, eine Leitung und den Modus Abendspitze vor. Du kannst einen anderen Standort wählen oder in **Bauen → Speicher** selbst planen. Der Speicher lädt in diesem Modus nachts und entlädt von 17 bis 22 Uhr.
+4. Über **Netz → Leitung planen** wählst du Start und Ziel. Tippe dazwischen auf freie Flächen für eigene Wegpunkte. Die Trasse umgeht Schutz- und Wohngebiete und wählt eine gemeinsame Spannung. Du kannst sie bei mehreren Möglichkeiten wechseln. Ein Umspannwerk verbindet verschiedene Spannungsebenen. Kreuzungen sind keine Knoten.
+5. Die Netzkarte zeigt Spannung und Auslastung. Tippe auf eine Leitung zum Verstärken. Achte auf die Lebensdauer deiner Anlagen unter **Wandel**. Nach sechs Aufträgen kannst du frei weiterspielen.
 
-Ziehen, zwei Finger oder Mausrad für die Karte. Leertaste für Pause, Escape zum Schließen. Autosave lokal pro Browser und Gerät. Keine Serverkonten.
+Verschieben durch Ziehen, Zoom mit zwei Fingern oder Mausrad. Leertaste für Pause, Escape zum Schließen. Menüs und Planung pausieren das Spiel, nach Aufträgen und Forschung hält es an. Automatisches Speichern lokal pro Browser und Gerät. Alte Spielstände behalten ihre Anlagen, Guthaben und Auftragsfortschritte. Für neue und zu erneuernde Anlagen gelten die neuen Entwicklungsregeln.
+
+## Forschung im Spiel
+
+Jahresgrenzen sind Balancing-Entscheidungen für den regionalen Ausbau. Sie geben kein historisches Erfindungsdatum an. Zusätzlich zu diesen Grenzen müssen jeweils die Vorstufen und das eigentliche Projekt abgeschlossen sein.
+
+| Projekt | Ab | Voraussetzung | Mio. € | Monate |
+|---|---:|---|---:|---:|
+| Abwärmenutzung | 1983 | – | 8 | 6 |
+| Windmessprogramm | 1983 | – | 6 | 9 |
+| Solarzellen im Feldtest | 1983 | – | 9 | 12 |
+| Windpark | 1991 | Windmessprogramm | 18 | 18 |
+| Biogasanlage | 1991 | – | 10 | 9 |
+| Solarpark | 2000 | Solarzellentest | 22 | 12 |
+| Batteriepark | 2005 | – | 24 | 18 |
+| Quartierspeicher | 2014 | Batteriepark | 12 | 9 |
+| Wasserstoff | 2025 | – | 44 | 24 |
 
 ## Simulationsregeln
 
@@ -28,4 +44,5 @@ Vanilla-JavaScript, ES-Module, Canvas 2D. Es gibt keine Laufzeitabhängigkeiten.
 
 - world.js und terrain.js enthalten Kartenfelder, Geometrie, Baugrenzen und Relief.
 - engine.js enthält Netzberechnung, Spielzeit, Projekte, Haushalte und Finanzen.
-- map.js, app.js, icons.js und style.css enthalten Darstellung und Eingabe.
+- research.js und routing.js enthalten Forschung und Trassenplanung.
+- scenery.js, map.js, app.js, icons.js und style.css enthalten Darstellung und Eingabe.

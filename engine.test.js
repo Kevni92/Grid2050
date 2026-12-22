@@ -1,3 +1,6 @@
+import {research,lock} from './research.js'
+import {planPath} from './routing.js'
+import {migrate,plan,suggest} from './engine.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {fresh,wire,connection,tick,solve,year,loan,place,quote,tech,lineCap,makeNode,adoption,clock,active} from './engine.js'
@@ -30,6 +33,7 @@ test('Land and voltage rules also apply between waypoints',()=>{
 })
 test('Lease, purchase and construction delay',()=>{
  const a=fresh(),b=fresh(),p={x:850,y:270}
+ for(const g of [a,b]){g.tick=288*10;g.done=['mast','wind']}
  const n=place(a,'wind',p,false),k=place(b,'wind',p,true)
  assert.ok(n.lease>0);assert.equal(k.lease,0);assert.ok(b.cash<a.cash)
  assert.ok(!active(n,a));run(a,6*24);assert.ok(active(n,a))
@@ -81,8 +85,7 @@ test('Long run through 2050, finite balances and cable limits',()=>{
 test('The first four missions are reachable with construction and storage scheduling',()=>{
  const g=fresh()
  wire(g,11,2,20);tick(g)
- const wind=place(g,'wind',{x:850,y:270},false)
- wire(g,wind.id,11,20);run(g,288)
+ assert.equal(research(g,'gasHeat'),undefined);run(g,144)
  assert.equal(g.goal,2)
  const store=place(g,'pump',{x:460,y:450},false)
  assert.equal(wire(g,store.id,9,110),undefined)
@@ -90,4 +93,66 @@ test('The first four missions are reachable with construction and storage schedu
  run(g,900)
  assert.ok(g.goal>=4)
  assert.ok(g.cash>0)
+})
+test('No park without the date, precursor and completed commercial research',()=>{
+ for(const [pilot,id,y] of [['mast','wind',1991],['cell','solar',2000]]){
+  let g=fresh()
+  const p={x:850,y:270}
+  assert.ok(research(g,id))
+  assert.equal(typeof place(g,id,p),'string')
+  g.tick=(y-1983)*288
+  assert.ok(research(g,id))
+  assert.ok(quote(g,id,p).error)
+  assert.equal(research(g,pilot),undefined)
+  const cash=g.cash
+  assert.ok(research(g,id));assert.equal(g.cash,cash)
+  assert.equal(g.accounts.research,cash-230)
+  g=migrate(JSON.parse(JSON.stringify(g)))
+  run(g,g.lab.end-g.tick)
+  assert.ok(g.done.includes(pilot))
+  assert.ok(!research(g,id))
+  run(g,g.lab.end-g.tick-1)
+  assert.ok(quote(g,id,p).error)
+  tick(g)
+  assert.equal(lock(g,id),'')
+  assert.ok(place(g,id,p).id)
+  assert.ok(research(g,id))
+ }
+})
+test('Research has a budget and changes running costs and emissions',()=>{
+ const g=fresh()
+ g.cash=7
+ assert.ok(research(g,'gasHeat'));assert.equal(g.cash,7)
+ g.cash=15;research(g,'gasHeat');assert.equal(g.cash,7)
+ run(g,144)
+ g.nodes.find(n=>n.type==='coal').enabled=false
+ const improved=solve(g)
+ g.done=[]
+ assert.ok(improved.pollution<solve(g).pollution)
+ assert.ok(improved.accounts.fuel>solve(g).accounts.fuel)
+})
+test('Guided route avoids housing and reserves, respects waypoints and port compatibility',()=>{
+ const g=fresh()
+ assert.equal(plan(g,11,2).v,20)
+ assert.ok(plan(g,9,2).error)
+ for(const [a,b,v] of [[{x:905,y:405},{x:1085,y:405},110],[{x:250,y:567},{x:450,y:567},20]]){
+  const q=planPath(a,b,v)
+  assert.ok(!q.error&&q.via.length)
+  assert.equal(routeError([a,...q.via,b],v),'')
+ }
+ const stop={x:900,y:320}
+ assert.ok(plan(g,11,2,[stop]).via.includes(stop))
+ const pump=place(g,'pump',{x:460,y:450})
+ const q=suggest(g,pump)
+ assert.equal(q.v,110)
+ assert.equal(wire(g,q.a,q.b,q.v,q.via),undefined)
+})
+test('Old save keeps investments, lines and progress without granting new permits',()=>{
+ const g=fresh();delete g.done;delete g.lab
+ g.nodes.push(makeNode(g,'wind',850,270))
+ wire(g,27,11,20);g.goal=3
+ migrate(g)
+ assert.equal(g.goal,3);assert.ok(lock(g,'wind'))
+ assert.ok(solve(g).stats[27].out)
+ assert.equal(g.lines.at(-1).a,27)
 })

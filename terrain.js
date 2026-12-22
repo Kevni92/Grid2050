@@ -1,5 +1,5 @@
 import {W,H,towns,reserves,river,creek,stream,elevation,noise,site,random,clamp,riverDist} from './world.js'
-const palette=[[0,195,220,150],[.19,184,215,148],[.31,143,194,133],[.52,88,157,122],[.69,95,144,122],[.79,155,167,143],[.92,206,206,180],[1,239,237,221]]
+const palette=[[0,205,216,157],[.19,187,204,143],[.31,142,177,116],[.52,90,143,108],[.69,92,129,109],[.79,155,167,143],[.92,206,206,180],[1,239,237,221]]
 function tint(h){
  let k=1
  while(palette[k][0]<h)k++
@@ -14,7 +14,7 @@ export function terrain(){
  for(let y=0;y<H;y++)for(let x=0;x<W;x++)field[y*W+x]=elevation(x,y)
  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
   const i=x+y*W,h=field[i],hx=x?field[i-1]:h,hy=y?field[i-W]:h
-  const shade=clamp((2*h-hx-hy)*2000,-45,49)
+  const shade=clamp((2*h-hx-hy)*2700,-52,56)
   const contour=Math.floor(h*21)!==Math.floor(hx*21)||Math.floor(h*21)!==Math.floor(hy*21)
   const col=ramp[Math.floor(h*255)],delta=shade-(contour?(h<.3?5:19):0)
   for(let k=0;k<3;k++)img.data[i*4+k]=col[k]+delta
@@ -31,11 +31,11 @@ export function terrain(){
  const bend=(x,y)=>[x+20*Math.sin(y*.016)+7*Math.cos(x*.023),y+17*Math.cos(x*.013)+7*Math.sin(y*.022)]
  const crops=['#e9d288','#e7df9d','#d5e591','#efdea5','#a7ce7f','#c6d883','#ecc681','#98bf76']
  for(let y=-30;y<H+30;){
-  const dy=14+rand()*22
+  const dy=9+rand()*19
   for(let x=-30;x<W+30;){
-   const dx=16+rand()*39,[u,v]=bend(x+dx/2,y+dy/2)
+   const dx=13+rand()*30,[u,v]=bend(x+dx/2,y+dy/2)
    if(elevation(u,v)<.32&&noise(u,v,79)<.69&&rand()>.09){
-    c.globalAlpha=.38+rand()*.28
+    c.globalAlpha=.44+rand()*.32
     trace([bend(x,y),bend(x+dx,y),bend(x+dx,y+dy),bend(x,y+dy)],'#e4e6af',1,crops[Math.floor(rand()*crops.length)])
    }
    x+=dx
@@ -53,8 +53,8 @@ export function terrain(){
  c.lineJoin=c.lineCap='round'
  function water(pts,size){
   trace(pts,'#6da888',size+3);trace(pts,'#d7eed1',size+2)
-  trace(pts,'#4197c1',size);trace(pts,'#66bde1',size*.84)
-  trace(pts,'#94d4e988',size*.35)
+  trace(pts,'#4197c1',size);trace(pts,'#45aace',size*.84)
+  trace(pts,'#94d4e966',size*.35)
  }
  let tributary=fn=>Array.from({length:W/2+1},(_,i)=>[i*2,fn(i*2)])
  water(tributary(creek).filter(([x,y])=>x<=river(y)+3),7.6)
@@ -81,9 +81,9 @@ export function terrain(){
    const x=i*10,y=j*10
    if(Math.hypot(x,y)>r*(.8+rand()*.44)||riverDist(t.x+x,t.y+y)<2)continue
    c.fillStyle='#fff9e9';c.fillRect(x-6,y-6,11.9,11.9)
-   c.fillStyle='#c9bcaa';c.fillRect(x-5,y-5,10,10)
+   c.fillStyle='#cfb69a';c.fillRect(x-5,y-5,10,10)
    for(let n=0;n<3;n++){
-    c.fillStyle=['#a69387','#ede2c9','#ad998e','#dba591','#fbf3db'][Math.floor(rand()*5)]
+    c.fillStyle=['#98593c','#ede2c9','#87665b','#cc6c41','#fbf3db'][Math.floor(rand()*5)]
     c.fillRect(x-5+rand()*6,y-5+rand()*6,2+rand()*3,2+rand()*3)
    }
   }

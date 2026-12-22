@@ -1,16 +1,18 @@
+import {studies,lock,advanceResearch} from './research.js'
+import {planPath} from './routing.js'
 import {towns,site,clamp,distance,voltages,ratings,routeError,lineQuote,river,W,H} from './world.js'
 // Prices and accounts in millions of constant euros. One day represents one month.
 export const tech={}
 function define(id,name,icon,color,ports,mw,price,months,year,fuel=0,co2=0,noise=0,capacity=0,life=35){
- tech[id]={id,name,icon,color,ports,mw,price,months,year,fuel,co2,noise,capacity,life:ports.length===2?65:life}
+ tech[id]={id,name,icon,color,ports,mw,price,months,year:studies[id]?.year??year,fuel,co2,noise,capacity,life:ports.length===2?65:life}
 }
 define('city','Ortsnetz','city','#183b43',[20,.4],0,0,0,1983)
 define('coal','Kohlekraftwerk','factory','#5a5661',[110],175,158,22,1983,31,.96,100,0,50)
 define('gas','Gaskraftwerk','flame','#dc6241',[110],110,84,10,1983,54,.43,75)
 define('nuke','Kernkraftwerk','atom','#974cce',[380],420,650,65,1983,15,.01,155,0,55)
 define('water','Laufwasserkraft','drop','#087cb5',[20],42,63,16,1983,4,0,25,0,60)
-define('wind','Windpark','wind','#008369',[20],42,86,6,1983,1,0,61,0,25)
-define('solar','Solarpark','sun','#d58e00',[20],48,112,4,1983,1,0,12,0,30)
+define('wind','Windpark','wind','#008369',[20],42,86,6,1991,1,0,61,0,25)
+define('solar','Solarpark','sun','#d58e00',[20],48,112,4,2000,1,0,12,0,30)
 define('bio','Biogasanlage','leaf','#4b8b2e',[20],26,36,7,1991,44,.12,55)
 define('pump','Pumpspeicher','waves','#3666b8',[110],95,117,18,1983,0,0,35,760,60)
 define('battery','Batteriepark','battery','#008d8b',[20],40,62,3,2005,0,0,18,160,15)
@@ -22,22 +24,22 @@ define('small','Ortsnetztrafo','transform','#087b95',[20,.4],28,3,1,1983)
 export const transformer=t=>t.id!=='city'&&t.ports.length>1
 export const green=['solar','wind','water','bio']
 export const projects=[
- ['Lindenfeld anschließen',10,'Wähle „Netz“, dann „Leitung“. Verbinde das Umspannwerk westlich von Lindenfeld mit dem orange markierten Ort über 20 kV.'],
- ['Erneuerbare ausbauen',16,'Baue einen Wind- oder Solarpark. Verbinde ihn mit einer Stadt oder einem Umspannwerk und warte auf die erste Einspeisung.'],
- ['Energie speichern',24,'Schließe einen Speicher an und lade ihn zu mindestens 40 %. Er lädt bei Stromüberschuss automatisch.'],
+ ['Lindenfeld anschließen',10,'Lindenfeld fehlt der Anschluss. Prüfe den vorgeschlagenen Weg zum nächsten Umspannwerk und bestätige den Leitungsbau.'],
+ ['Erstes Forschungsprojekt',5,'Wähle ein Projekt im Labor und lass die Zeit laufen. Abwärmenutzung spart sofort nach Abschluss Gas. Windmessungen und Solarzellen bereiten spätere Kraftwerke vor.'],
+ ['Energie speichern',24,'Schließe einen Speicher an und lade ihn zu mindestens 40 %. Wir schlagen ein Flussufer und einen Anschluss vor. Der Modus „Abendspitze“ lädt den Speicher nachts aus dem Netz.'],
  ['Alle Orte versorgen',30,'Versorge alle acht Ortsnetze einen Spielmonat lang vollständig. Verstärke ausgelastete Leitungen und Ortsnetze.'],
  ['Saubere Energie',55,'Erreiche bei voller Versorgung einen Anteil von 60 % erneuerbarer Erzeugung für einen ganzen Monat.'],
  ['Ziel 2050',100,'Versorge im Jahr 2050 alle Orte einen Monat lang vollständig mit mindestens 80 % erneuerbarer Erzeugung.']
 ]
 export const events=[
- [1983,'Pilotphase','Wind und Solar sind verfügbar, aber teuer. Kohle dominiert.'],
- [1991,'Einspeisegesetz','Biogas verfügbar. Wind und Solar erhalten einen Zuschuss.'],
- [2000,'EEG','Erneuerbare erhalten höhere Zuschüsse. Haushalte bauen Dach-PV.'],
- [2005,'Emissionshandel','CO₂ kostet Geld. Batterieparks sind verfügbar.'],
+ [1983,'Pilotphase','Kohle dominiert. Erste Versuche mit Wind und Sonne im Labor.'],
+ [1991,'Einspeisegesetz','Windparks und Biogas erforschbar. Erneuerbare erhalten Zuschüsse.'],
+ [2000,'EEG','Solarparks erforschbar. Höhere Zuschüsse. Haushalte bauen Dach-PV.'],
+ [2005,'Emissionshandel','CO₂ kostet Geld. Batterieparks erforschbar.'],
  [2010,'Elektromobilität','Abends steigt der Ladebedarf. Erste Wärmepumpen erhöhen die Winterlast.'],
- [2014,'Heimspeicher','Haushalte puffern Solarstrom. Quartierspeicher sind verfügbar.'],
+ [2014,'Heimspeicher','Haushalte puffern Solarstrom. Quartierspeicher erforschbar.'],
  [2022,'Gaspreisschock','Zwei Jahre lang kostet Gas das Doppelte. Die EEG-Umlage entfällt.'],
- [2025,'Sektorkopplung','Wasserstoffspeicher und steuerbare Ladezeiten verfügbar.'],
+ [2025,'Sektorkopplung','Wasserstoff erforschbar. Steuerbare Ladezeiten verfügbar.'],
  [2032,'Bidirektionales Laden','Vernetzte Elektroautos können Haushalte abends versorgen.'],
  [2050,'Zieljahr erreicht','Schließe deinen letzten Auftrag ab oder betreibe das Netz weiter.']
 ]
@@ -67,14 +69,66 @@ export function wire(g,a,b,v,via=[]){
  if(!funds(g,l.price))return 'Budget zu niedrig'
  g.cash-=l.price;g.lines.push({...l,id:g.next++})
 }
+// Defined corridors link the substations around the valley; distribution lines fan out locally.
+const corridors=[
+ [9,10,110,[[782,565]]],[10,11,110,[[869,500]]],
+ [11,12,110,[[927,412],[927,470],[993,536]]],[9,14,110,[[598,353]]],
+ [10,1,20,[[745,528],[724,528]]],[10,4,20,[[715,654],[642,654]]],
+ [10,3,20,[[858,576]]],[14,5,20,[[526,356]]],[14,8,20,[[566,241]]],
+ [3,6,20,[[1013,571]]],[13,3,20,[]],[13,7,20,[[1041,841]]]
+]
+export function migrate(g){
+ if(!g.done){
+  g.done=[];g.lab=null
+  // Only original cables retain the original IDs. Never replace custom connections.
+  corridors.forEach(([a,b,v,points],i)=>{
+   const l=g.lines.find(l=>l.id===15+i&&l.a===a&&l.b===b)
+   if(l&&!g.nodes.some(n=>n.id>26&&points.some(([x,y])=>distance(n,{x,y})<24))){
+    l.via=points.map(([x,y])=>({x,y}))
+    l.km=lineQuote([getNode(g,a),...l.via,getNode(g,b)],v).km
+   }
+  })
+ }
+ return g
+}
+export function plan(g,a,b,stops=[],preferred){
+ const src=getNode(g,a),dst=getNode(g,b)
+ if(!src||!dst||a===b)return {error:'Wähle zwei verschiedene Anschlüsse.'}
+ const options=tech[src.type].ports.filter(v=>tech[dst.type].ports.includes(v))
+ if(!options.length)return {error:'Kein gemeinsamer Anschluss. Baue einen Trafo zwischen '+tech[src.type].ports.join('/')+' und '+tech[dst.type].ports.join('/')+' kV.'}
+ const v=preferred??options.find(v=>!g.lines.some(l=>l.v===v&&[l.a,l.b].includes(a)&&[l.a,l.b].includes(b)))??options[0]
+ const path=planPath(src,dst,v,stops)
+ if(path.error)return path
+ return {...connection(g,a,b,v,path.via),options}
+}
+export function suggest(g,n){
+ // Search from the existing central system, excluding the new node.
+ const linked=new Set(g.nodes.filter(p=>p.id!==n.id&&p.type!=='city'&&active(p,g)&&!tech[p.type].capacity&&!transformer(tech[p.type])&&g.lines.some(l=>l.a===p.id||l.b===p.id)).map(p=>p.id))
+ const queue=[...linked]
+ for(const id of queue)for(const l of g.lines){
+  const next=l.a===id?l.b:l.b===id?l.a:null
+  if(next&&next!==n.id&&!linked.has(next)&&active(getNode(g,next),g)){
+   linked.add(next);queue.push(next)
+  }
+ }
+ const choices=g.nodes.filter(p=>linked.has(p.id)&&tech[n.type].ports.some(v=>tech[p.type].ports.includes(v)))
+   .sort((a,b)=>distance(a,n)-distance(b,n))
+ let best=null
+ for(const p of choices){
+  if(best&&distance(n,p)>best.km*20)break
+  const q=plan(g,n.id,p.id)
+  if(!q.error&&(!best||q.km<best.km))best=q
+ }
+ return best
+}
 export function fresh(){
- const g={tick:9,next:1,nodes:[],lines:[],cash:230,loans:[],goal:0,streak:0,smart:false,history:[],policy:'normal',accounts:{},previous:null}
+ const g={tick:9,done:[],lab:null,next:1,nodes:[],lines:[],cash:230,loans:[],goal:0,streak:0,smart:false,history:[],policy:'normal',accounts:{},previous:null}
  g.nodes=towns.map(t=>makeNode(g,'city',t.x,t.y,t))
  for(const [id,x,y] of [['coal',598,565],['tx',793,576],['tx',869,354],['gas',1065,536],['water',river(735)-19,735],['tx',526,281]]){
   g.nodes.push(makeNode(g,id,x,y))
  }
- for(const [a,b,v,via] of [[9,10,110],[10,11,110],[11,12,110,[{x:925,y:482}]],[9,14,110,[{x:580,y:365}]],[10,1,20],[10,4,20],[10,3,20],[14,5,20],[14,8,20],[3,6,20],[13,3,20],[13,7,20]]){
-  const error=wire(g,a,b,v,via)
+ for(const [a,b,v,points] of corridors){
+  const error=wire(g,a,b,v,points.map(([x,y])=>({x,y})))
   if(error)throw Error(error+' '+a+' '+b)
  }
  g.cash=230;return g
@@ -83,7 +137,7 @@ export function quote(g,type,p,buy=false){
  const t=tech[type],loc=site(p),land=loc.land==='Wald'?4:loc.land==='Gebirge'?5:2
  const rent=buy?0:land*.05,price=cost(g,t)+(buy?land:0)
  let error=''
- if(t.year>year(g))error='Verfügbar ab '+t.year
+ if(lock(g,type))error=lock(g,type)
  else if(p.x<12||p.y<12||p.x>W-12||p.y>H-12)error='Außerhalb der Karte'
  else if(loc.reserve)error='Naturschutzgebiet'
  else if(loc.rd<0)error='Wähle das Ufer statt der Wasserfläche.'
@@ -166,8 +220,10 @@ export function solve(g){
   const loc=site(n)
   const factor=({wind:clamp(c.wind*loc.wind*1.65),solar:c.sun*loc.sun,water:.76+.16*Math.cos((c.m-3)*Math.PI/6)})[n.type]??1
   s.available=t.mw*factor
-  const rate=({gas:c.gas,coal:c.coal})[n.type]??t.fuel
-  sources.push({at,s,n,rate:rate+c.carbon*t.co2})
+  const efficiency=n.type==='gas'&&g.done.includes('gasHeat')?.85:1
+  const rate=(({gas:c.gas,coal:c.coal})[n.type]??t.fuel)*efficiency
+  s.co2=t.co2*efficiency
+  sources.push({at,s,n,rate:rate+c.carbon*s.co2})
  }
  for(const l of g.lines){
   edge(l.a+'@'+l.v,l.b+'@'+l.v,lineCap(l),l.id)
@@ -219,8 +275,8 @@ export function solve(g){
  let generation=0,fuel=0,renew=0,short=0,grant=0
  for(const {n,s,rate} of sources){
   if(n.type==='city')continue
-  generation+=s.out;fuel+=s.out*(rate-c.carbon*tech[n.type].co2)
-  pollution+=s.out*tech[n.type].co2
+  generation+=s.out;fuel+=s.out*(rate-c.carbon*s.co2)
+  pollution+=s.out*s.co2
   if(green.includes(n.type)){renew+=s.out;grant+=s.out*(c.y>=2000?15:c.y>=1991?8:0)}
  }
  for(const n of g.nodes.filter(n=>n.type==='city')){
@@ -255,15 +311,16 @@ export function tick(g){
  g.loans=g.loans.filter(l=>l.term>0)
  for(const [k,v] of Object.entries(a))prev[k]=(prev[k]||0)+v
  g.cash+=sum(a)
- const met=[r.stats[2]?.lack<.01,g.nodes.some(n=>['wind','solar'].includes(n.type)&&r.stats[n.id].out>.1),
-  g.nodes.some(n=>tech[n.type].capacity&&n.soc>tech[n.type].capacity*.4),r.short<.01,
+ g.tick++
+ const finished=advanceResearch(g)
+ const met=[r.stats[2]?.lack<.01,g.done.length>0,
+  g.nodes.some(n=>tech[n.type].capacity&&n.soc>=capacity(n,g)*.4),r.short<.01,
   r.short<.01&&r.share>=.6,r.c.y>=2050&&r.short<.01&&r.share>=.8][g.goal]
  g.streak=met?g.streak+1:0
  let message=''
  if(g.goal<projects.length&&g.streak>=(g.goal<3?1:24)){
   const [name,bonus]=projects[g.goal++];g.cash+=bonus;g.streak=0;message=name+' · +'+bonus+' Mio. €'
  }
- g.tick++
  if(g.tick%288===0){
   prev.tax=-Math.max(0,sum(prev)-prev.repayment)*.25;g.cash+=prev.tax
   g.previous=prev;g.accounts={};g.history.push({y:r.c.y,net:sum(prev)})
@@ -273,5 +330,5 @@ export function tick(g){
   const event=events.find(e=>e[0]===year(g))
   if(event)message=event[1]+' · '+event[2]
  }
- return message
+ return [finished,message].filter(Boolean).join(" · ")
 }
