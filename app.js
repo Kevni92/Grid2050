@@ -53,7 +53,7 @@ function frame(now){
    r=solve(g);dirty=true;hud()
   }
  }
- if(dirty||now-painted>65){
+ if(dirty||((speed&&!pausedByTool||r.short>.01)&&now-painted>75)){
   draw(g,r,layer,selected,build,now,speed&&!pausedByTool)
   painted=now;dirty=false
  }
@@ -85,7 +85,7 @@ function show(id,title,html,detail=false){
  sync()
 }
 function clear(){
- panel='';selected=null;build=null;sync()
+ panel='';selected=null;build=null;here=false;sync()
 }
 function buildToolbar(){
  panel='';selected=null;const b=build
@@ -142,13 +142,13 @@ function inspect(n){
  const t=tech[n.type],s=r.stats[n.id],city=n.type==='city',trafo=transformer(t)
  let body=row('Anschlüsse',t.ports.join(' / ')+' kV')
  if(city){
-  body+=row('Verbrauch',mw(s.demand))+row('Dach-PV',mw(s.roof))+row('Lokaler Speicher',num(n.soc)+' / '+num(s.cap)+' MWh')+
+  body+=row('Industrieanteil',pct(n.industry||0))+row('Verbrauch',mw(s.demand))+row('Dach-PV',mw(s.roof))+row('Lokaler Speicher',num(n.soc)+' / '+num(s.cap)+' MWh')+
    row('Ortsnetz',55*n.level+' MW')+(s.lack>.01?notice(mw(s.lack)+' fehlen. Prüfe Leitungen, Ortsnetz und Erzeugung.',true):notice('Vollständig versorgt'))
  }else{
   if(n.ready>g.tick)body+=notice('Bau läuft · noch '+Math.ceil((n.ready-g.tick)/24)+' Monate')
   if(ageOf(n,g)>=t.life)body+=notice('Lebensdauer erreicht. Anlage erneuern.',true)
   if(trafo)body+=row('Auslastung',pct(Math.abs(r.edges[n.id]?.flow||0)/(t.mw*n.level)))
-  else if(t.capacity)body+=row('Ladung',num(n.soc)+' / '+num(s.cap||t.capacity)+' MWh')+row('Lädt (+) / entlädt (−)',mw(s.add))
+  else if(t.capacity)body+=row('Ladung',num(n.soc)+' / '+num(s.cap||t.capacity)+' MWh')+row('Lädt (+) / entlädt (−)',mw(s.add))+segments('mode',[['auto','Automatik'],['peak','Abendspitze'],['hold','Halten']],n.mode||'auto')+'<p>Abendspitze lädt auch nachts aus dem Netz und liefert von 17 bis 22 Uhr. Halten sperrt die Entladung.</p>'
   else body+=row('Erzeugung',mw(s.out)+' / '+mw(t.mw))+row('CO₂-Ausstoß',num(s.out*t.co2)+' t/h')
   body+=row('Alter / Lebensdauer',num(ageOf(n,g))+' / '+t.life+' Jahre')+row('Pacht pro Jahr',money(n.lease))
  }
@@ -173,6 +173,7 @@ function inspectLine(l){
 }
 function tap(p){
  if(build){
+  if(p.x<0||p.y<0||p.x>W||p.y>H)return toast('Außerhalb der Spielregion')
   if(build.line){
    const n=hit(g,p,27)
    if(!build.a){
@@ -191,6 +192,7 @@ function tap(p){
   return
  }
  if(panel){clear();return}
+ if(p.x<0||p.y<0||p.x>W||p.y>H)return
  const n=hit(g,p),l=hitLine(g,p)
  if(n)return inspect(n)
  if(l)return inspectLine(l)
@@ -199,7 +201,7 @@ function tap(p){
 }
 function finance(previous=false){
  const a=previous?g.previous:g.accounts
- const labels={sales:'Stromverkauf',grant:'Förderung',fuel:'Brennstoffe',carbon:'CO₂-Preis',fixed:'Betrieb und Pacht',levy:'Netz- und Stromumlagen',outage:'Versorgungsausfälle',smart:'Laststeuerung',interest:'Zinsen',repayment:'Tilgung',tax:'Gewinnsteuer'}
+ const labels={sales:'Stromverkauf',grant:'Förderung',fuel:'Brennstoffe',carbon:'CO₂-Preis',fixed:'Betrieb und Pacht',concession:'Konzessionsabgabe',powerTax:'Stromsteuer',eeg:'EEG-Umlage',kwk:'KWK-Umlage',offshore:'Offshore-Umlage',network:'Netzumlage',outage:'Versorgungsausfälle',smart:'Laststeuerung',interest:'Zinsen',repayment:'Tilgung',tax:'Gewinnsteuer'}
  const loans=g.loans.reduce((s,l)=>s+l.left,0)
  show('money','Finanzen',row('Kontostand',money(g.cash))+row('Offene Kredite',money(loans))+
   '<p>4,5 % Zins · 10 Jahre · maximal 750 Mio. € offen</p>'+
@@ -212,7 +214,9 @@ function finance(previous=false){
 }
 function policy(){
  const a=r.ad
- show('policy','Energiewandel',row('Erneuerbare',pct(r.share))+row('CO₂-Ausstoß',num(r.pollution,0)+' t/h')+
+ const old=g.nodes.filter(n=>n.type!=='city'&&ageOf(n,g)>tech[n.type].life*.65).sort((a,b)=>(tech[a.type].life-ageOf(a,g))-(tech[b.type].life-ageOf(b,g)))
+ const list=old.length?'<h3>Erneuerung möglich</h3>'+old.map(n=>option('find:'+n.id,tech[n.type].icon,tech[n.type].color,tech[n.type].name,ageOf(n,g)>=tech[n.type].life?'Außer Betrieb':'Noch '+num(tech[n.type].life-ageOf(n,g))+' Jahre',icon('right'))).join(''):''
+ show('policy','Energiewandel',list+row('Erneuerbare',pct(r.share))+row('CO₂-Ausstoß',num(r.pollution,0)+' t/h')+
  '<h3>Politischer Kurs</h3>'+segments('policy',[['cheap','Sozial'],['normal','Neutral'],['green','Klima']],g.policy)+
  '<p>'+({normal:'115 €/MWh Verkaufspreis. Die Umstellung läuft im normalen Tempo.',green:'25 % schnellerer Umstieg der Haushalte und 50 % höherer CO₂-Preis.',cheap:'94 €/MWh Verkaufspreis. Haushalte stellen 20 % langsamer um.'})[g.policy]+'</p>'+
  '<h3>Private Haushalte</h3>'+row('Dach-PV',pct(a.pv))+row('Wärmepumpen',pct(a.hp))+row('Elektroautos',pct(a.ev))+row('Heimspeicher',pct(a.bat))+row('Rückspeisende E-Autos',pct(a.v2g))+
@@ -276,7 +280,9 @@ function action(value){
   if(error)return toast(error)
   clear();update();toast(speed?'Leitung in Betrieb':'Angeschlossen · Mit 1× starten');break
  }
+ case 'find':focus(n,true);inspect(n);break
  case 'line':inspectLine(l);break
+ case 'mode':{const store=getNode(g,selected);store.mode=v;update();inspect(store);break}
  case 'switch':n.enabled=!n.enabled;update();inspect(n);break
  case 'upgrade':spend(n.type==='city'?6:tech[n.type].price*.65,()=>{n.level++;clear()});break
  case 'renew':spend(cost(g,tech[n.type])*.65,()=>{n.born=g.tick;n.enabled=true;n.soc=0;clear()});break

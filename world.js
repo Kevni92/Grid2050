@@ -22,10 +22,10 @@ export const riverDist=(x,y)=>Math.min(Math.abs(x-river(y))-10,x<river(y)?Math.a
 export const towns=[
  {x:682,y:486,name:'Falkenau',r:50,base:44},
  {x:990,y:405,name:'Lindenfeld',r:37,base:27},
- {x:933,y:651,name:'Rheindorf',r:42,base:35},
+ {x:933,y:651,name:'Rheindorf',industry:.35,r:42,base:35},
  {x:619,y:677,name:'Bergheim',r:32,base:22},
- {x:497,y:385,name:'Westtal',r:35,base:24},
- {x:1163,y:571,name:'Ostheim',r:34,base:28},
+ {x:497,y:385,name:'Westtal',industry:.55,r:35,base:24},
+ {x:1163,y:571,name:'Ostheim',industry:.7,r:34,base:28},
  {x:1085,y:841,name:'Weiden',r:35,base:25},
  {x:663,y:241,name:'Steinbach',r:28,base:16}
 ]
@@ -47,7 +47,7 @@ export function site({x,y}){
  const land=rd<0?'Gewässer':city?'Wohngebiet':reserve?'Schutzgebiet':h>.63?'Gebirge':h>.32||noise(x,y,79)>.72?'Wald':'Acker'
  return {h,rd,wind,sun,land,city,reserve}
 }
-export const voltages=[.4,20,110,380], ratings=[15,65,215,560], colors=['#07b2e8','#006695','#f5821d','#bb3bca']
+export const voltages=[.4,20,110,380], ratings=[15,75,215,560], colors=['#07b2e8','#006695','#f5821d','#bb3bca']
 export function routeError(points,voltage){
  for(let i=1;i<points.length;i++){
   const a=points[i-1],b=points[i]

@@ -2,7 +2,7 @@ import {towns,site,clamp,distance,voltages,ratings,routeError,lineQuote,river,W,
 // Prices and accounts in millions of constant euros. One day represents one month.
 export const tech={}
 function define(id,name,icon,color,ports,mw,price,months,year,fuel=0,co2=0,noise=0,capacity=0,life=35){
- tech[id]={id,name,icon,color,ports,mw,price,months,year,fuel,co2,noise,capacity,life}
+ tech[id]={id,name,icon,color,ports,mw,price,months,year,fuel,co2,noise,capacity,life:ports.length===2?65:life}
 }
 define('city','Ortsnetz','city','#183b43',[20,.4],0,0,0,1983)
 define('coal','Kohlekraftwerk','factory','#5a5661',[110],175,158,22,1983,31,.96,100,0,50)
@@ -127,9 +127,11 @@ function households(n,g,c,a){
  const {h,winter,y}=c
  const night=h<6,evening=h>=17&&h<22
  const ev=a.ev*(g.smart?(night?.54:.06):(evening?.76:.05))
- const demand=n.base*(1+(y-1983)*.005)*((night?.58:evening?1.18:.91)+.12*winter+ev+a.hp*(.32+.32*winter))
- const roof=n.base*a.pv*2*c.sun*site(n).sun
- const cap=n.base*(a.bat*2.7+a.v2g*4)
+ const industry=n.industry||0
+ const usage=(night?.58:evening?1.18:.91)+.12*winter+ev+a.hp*(.32+.32*winter)
+ const demand=n.base*(1+(y-1983)*.005)*(usage*(1-industry)+industry*(h>=6&&h<18?1.3:.88))
+ const roof=n.base*(1-industry)*a.pv*2*c.sun*site(n).sun
+ const cap=n.base*(1-industry)*(a.bat*2.7+a.v2g*4)
  const local=Math.min(n.soc,Math.max(0,demand-roof),cap*.3)
  const charge=Math.max(0,Math.min(cap-n.soc,roof-demand,cap*.35))
  return {demand,roof,local,charge,net:demand-roof-local+charge,cap}
@@ -199,13 +201,17 @@ export function solve(g){
  }
  sources.sort((a,b)=>a.rate-b.rate)
  for(const src of sources.filter(p=>p.rate<12))supply(src)
- for(const st of stores){st.s.available=Math.min(st.n.soc,st.t.mw);supply(st);st.s.add=-st.s.out}
+ for(const st of stores){
+  st.s.available=Math.min(st.n.soc,st.t.mw)
+  if(st.n.mode!=='hold'&&(st.n.mode!=='peak'||(c.h>=17&&c.h<22)))supply(st)
+  st.s.add=-st.s.out
+ }
  for(const src of sources.filter(p=>p.rate>=12))supply(src)
  for(const st of stores){
   if(st.s.out>0)continue
   const eff=st.t.id==='pump'?.8:st.t.id==='h2'?.42:.91
   let remaining=Math.min(st.t.mw,Math.max(0,st.s.cap-st.n.soc)/eff)
-  for(const src of sources.filter(p=>p.rate<12)){
+  for(const src of sources.filter(p=>p.rate<12||(st.n.mode==='peak'&&c.h<6))){
    const v=send(src.at,st.at,Math.min(remaining,src.s.available-src.s.out))
    src.s.out+=v;st.s.add+=v*eff;remaining-=v
   }
@@ -223,7 +229,9 @@ export function solve(g){
  }
  const scale=8760/288/1e6,sold=Math.max(0,demand-short-local),tariff=g.policy==='cheap'?94:115
  const accounts={sales:sold*tariff*scale,grant:grant*scale,fuel:-fuel*scale,carbon:-pollution*c.carbon*scale,
-  fixed:-fixed/288,levy:-sold*(3+(c.y>=1998?2:0)+(c.y>=2000&&c.y<2022?6:0))*scale,
+  fixed:-fixed/288,concession:-sold*3*scale,powerTax:c.y>=1999?-sold*2*scale:0,
+  eeg:c.y>=2000&&c.y<2022?-sold*6*scale:0,kwk:c.y>=2002?-sold*.6*scale:0,
+  offshore:c.y>=2013?-sold*.8*scale:0,network:c.y>=2012?-sold*1.1*scale:0,
   outage:-short*180*scale,smart:g.smart?-2/288:0}
  return {c,ad,stats,edges,demand,short,generation,renew,accounts,pollution,share:renew/(generation||1),supply:1-short/(demand||1)}
 }
@@ -247,12 +255,12 @@ export function tick(g){
  g.loans=g.loans.filter(l=>l.term>0)
  for(const [k,v] of Object.entries(a))prev[k]=(prev[k]||0)+v
  g.cash+=sum(a)
- const met=[r.stats[2].lack<.01,g.nodes.some(n=>['wind','solar'].includes(n.type)&&r.stats[n.id].out>.1),
+ const met=[r.stats[2]?.lack<.01,g.nodes.some(n=>['wind','solar'].includes(n.type)&&r.stats[n.id].out>.1),
   g.nodes.some(n=>tech[n.type].capacity&&n.soc>tech[n.type].capacity*.4),r.short<.01,
   r.short<.01&&r.share>=.6,r.c.y>=2050&&r.short<.01&&r.share>=.8][g.goal]
  g.streak=met?g.streak+1:0
  let message=''
- if(g.streak>=(g.goal<3?1:24)){
+ if(g.goal<projects.length&&g.streak>=(g.goal<3?1:24)){
   const [name,bonus]=projects[g.goal++];g.cash+=bonus;g.streak=0;message=name+' · +'+bonus+' Mio. €'
  }
  g.tick++
@@ -260,6 +268,8 @@ export function tick(g){
   prev.tax=-Math.max(0,sum(prev)-prev.repayment)*.25;g.cash+=prev.tax
   g.previous=prev;g.accounts={};g.history.push({y:r.c.y,net:sum(prev)})
   g.history=g.history.slice(-12)
+  const aging=g.nodes.filter(n=>n.type!=='city'&&Math.ceil(tech[n.type].life-ageOf(n,g))===2)
+  if(aging.length)message=aging.length+' Anlage(n) bald am Lebensende. Prüfe „Wandel“.'
   const event=events.find(e=>e[0]===year(g))
   if(event)message=event[1]+' · '+event[2]
  }

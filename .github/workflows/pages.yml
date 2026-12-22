@@ -22,7 +22,7 @@ jobs:
       - name: Prepare static game
         run: |
           mkdir public
-          cp index.html style.css app.js terrain.js map.js engine.js world.js icons.js public/
+          cp index.html mobile.html style.css app.js terrain.js map.js engine.js world.js icons.js public/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: public

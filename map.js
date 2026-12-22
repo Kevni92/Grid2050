@@ -1,6 +1,6 @@
 import {W,H,clamp,distance,segment,colors,voltages,site,towns,reserves} from './world.js'
 import {terrain,resourceMap} from './terrain.js'
-import {tech,getNode,lineCap,active,transformer} from './engine.js'
+import {tech,getNode,lineCap,active,transformer,ageOf} from './engine.js'
 import {symbols} from './icons.js'
 const paths=Object.fromEntries(Object.entries(symbols).map(([k,v])=>[k,new Path2D(v)]))
 const canvas=document.querySelector('#map'),ctx=canvas.getContext('2d')
@@ -9,18 +9,18 @@ const view={x:805,y:535,z:1}
 function bounds(){
  view.z=clamp(view.z,min,4.6)
  view.x=clamp(view.x,w/(2*view.z),W-w/(2*view.z))
- view.y=clamp(view.y,h/(2*view.z),H-h/(2*view.z))
+ view.y=clamp(view.y,Math.max(0,h/2-172)/view.z,H-Math.max(0,h/2-150)/view.z)
 }
 export function resize(){
  w=innerWidth;h=innerHeight;dpr=Math.min(devicePixelRatio,2)
  canvas.width=w*dpr;canvas.height=h*dpr
- min=Math.max(w/W,h/H)
+ min=Math.max(w/W,(h-205)/H)
  ratio=clamp(w/930,.74,1.3);bounds()
 }
 export function reset(){
  resize()
- view.x=w<690?822:805;view.y=533
- view.z=Math.max(min,Math.min(w/860,h/750));bounds()
+ view.x=w<690?825:805;view.y=535
+ view.z=Math.max(min,Math.min(w/(w<690?565:940),h/850));bounds()
 }
 export function focus(p,detail=false){
  view.x=p.x;view.y=p.y
@@ -96,6 +96,7 @@ function marker(g,n,r,layer,selected,build,time){
   else disk(x,y,size*.38,'#f8ffed')
   text(n.name,x,y-size-12,w<690?12:15,'#142d35','#fffef4')
  }else drawIcon(pending?'clock':t.icon,x,y,size*1.26,'white')
+ if(!city&&ageOf(n,g)>=t.life-2)disk(x-size*.7,y-size*.72,5,'#ff815e','white',1.5)
  if(build&&build.line&&(!build.v||t.ports.includes(build.v)))disk(x+size*.7,y-size*.72,5,'#c7ff70','#1f453d',1.8)
  let val=''
  if(pending)val=Math.ceil((n.ready-g.tick)/24)+' Mon.'
@@ -115,6 +116,13 @@ export function draw(g,r,layer,selected,build,time,playing){
  ctx.setTransform(dpr,0,0,dpr,0,0)
  ctx.lineJoin=ctx.lineCap='round'
  const start=screen({x:0,y:0}),width=W*view.z,height=H*view.z
+ ctx.fillStyle='#adc7b8';ctx.fillRect(0,0,w,h)
+ if(start.y>0||start.y+height<h){
+  ctx.save();ctx.globalAlpha=.48;ctx.scale(1,-1)
+  if(start.y>0)ctx.drawImage(bg,start.x,-start.y,width,height)
+  if(start.y+height<h)ctx.drawImage(bg,start.x,-start.y-height*2,width,height)
+  ctx.restore()
+ }
  ctx.drawImage(bg,start.x,start.y,width,height)
  const {m,h:hour,day}=r.c
  if(m===11||m<2){ctx.fillStyle='#edf6ff52';ctx.fillRect(0,0,w,h)}
@@ -130,6 +138,15 @@ export function draw(g,r,layer,selected,build,time,playing){
   if(oldMode!==layer){overlay=resourceMap(layer);oldMode=layer}
   ctx.globalAlpha=.66;ctx.drawImage(overlay,start.x,start.y,width,height);ctx.globalAlpha=1
  }else if(layer!=='terrain'){ctx.fillStyle=layer==='grid'?'#102b40a8':'#e3ede57a';ctx.fillRect(0,0,w,h)}
+ if(layer==='wind'){
+  for(let i=0;i<230;i++){
+   const x=(i*383+(playing?time*.025:0))%W,y=(i*197+19*Math.sin(x/90+i))%H
+   const speed=site({x,y}).wind*r.c.wind
+   const a=screen({x,y}),b={x:a.x+speed*30,y:a.y+Math.cos(x/90+i)*5}
+   stroke([a,b],'#ffffffbd',1.5)
+   stroke([{x:b.x-3,y:b.y-2},b,{x:b.x-3,y:b.y+2}],'#ffffffbd',1.2)
+  }
+ }
  for(const n of g.nodes){
   const s=r.stats[n.id],t=tech[n.type]
   if(layer==='demand'&&n.type==='city')heat(n,s.demand/62,125)
