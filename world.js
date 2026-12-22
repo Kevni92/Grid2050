@@ -47,7 +47,7 @@ export function site({x,y}){
  const land=rd<0?'Gewässer':city?'Wohngebiet':reserve?'Schutzgebiet':h>.63?'Gebirge':h>.32||noise(x,y,79)>.72?'Wald':'Acker'
  return {h,rd,wind,sun,land,city,reserve}
 }
-export const voltages=[.4,20,110,380], ratings=[15,75,215,560], colors=['#07b2e8','#006695','#f5821d','#bb3bca']
+export const voltages=[.4,20,110,380], ratings=[15,75,215,560], colors=['#43be75','#18b9fa','#f5821d','#cc53de']
 export function routeError(points,voltage){
  for(let i=1;i<points.length;i++){
   const a=points[i-1],b=points[i]

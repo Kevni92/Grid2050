@@ -332,3 +332,28 @@ export function tick(g){
  }
  return [finished,message].filter(Boolean).join(" · ")
 }
+
+// Compare one upgrade at a time against the same hour. Never advance the real save.
+export function bottlenecks(g){
+ const sim=JSON.parse(JSON.stringify(g))
+ let result=solve(sim),ahead=0
+ while(result.short<.01&&ahead<24){
+  tick(sim);ahead++;result=solve(sim)
+ }
+ const fixes=[]
+ const outages=sim.nodes.filter(n=>result.stats[n.id].lack>.01).map(n=>({id:n.id,lack:result.stats[n.id].lack}))
+ if(outages.length){
+  for(const item of [...sim.nodes,...sim.lines]){
+   const edge=result.edges[item.id]
+   if(!edge||Math.abs(edge.flow)<edge.cap-.001)continue
+   const asset=item.type?getNode(g,item.id):g.lines.find(l=>l.id===item.id)
+   const price=upgradeCost(asset)
+   item.level++
+   const saved=result.short-solve(sim).short
+   item.level--
+   if(saved>.01)fixes.push({asset,saved,price})
+  }
+ }
+ return {ahead,short:result.short,outages,fixes:fixes.sort((a,b)=>b.saved-a.saved),clock:result.c}
+}
+export const upgradeCost=item=>!item.type?item.price*.7:item.type==='city'?6:tech[item.type].price*.65

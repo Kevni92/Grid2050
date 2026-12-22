@@ -156,3 +156,20 @@ test('Old save keeps investments, lines and progress without granting new permit
  assert.ok(solve(g).stats[27].out)
  assert.equal(g.lines.at(-1).a,27)
 })
+test('Grid check explains evening bottlenecks without spending money or changing time',async()=>{
+ const {bottlenecks}=await import('./engine.js')
+ const g=fresh()
+ wire(g,11,2,20)
+ const save=JSON.stringify(g)
+ const forecast=bottlenecks(g)
+ assert.equal(JSON.stringify(g),save)
+ assert.equal(forecast.clock.h,17)
+ assert.deepEqual(forecast.fixes.map(f=>f.asset.id),[21,1])
+ run(g,forecast.ahead)
+ for(const f of forecast.fixes){
+  const before=solve(g).short
+  f.asset.level++
+  assert.ok(Math.abs(before-solve(g).short-f.saved)<1e-5)
+ }
+ assert.ok(solve(g).short<.01)
+})

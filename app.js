@@ -1,6 +1,6 @@
 import {studies,lock,research,researchError} from './research.js'
-import {tech,events,projects,year,cost,plan,migrate,suggest,wire,place,quote,active,ageOf,transformer,lineCap,getNode,solve,loan,sum,tick,fresh} from './engine.js'
-import {W,H,voltages,colors,site,routeError,lineQuote} from './world.js'
+import {bottlenecks,upgradeCost,tech,events,projects,year,cost,plan,migrate,suggest,wire,place,quote,ageOf,transformer,lineCap,getNode,solve,loan,sum,tick,fresh} from './engine.js'
+import {W,H,voltages,colors,site} from './world.js'
 import {icon} from './icons.js'
 import {initMap,draw,controls,restoreView,frameRoute,focus,reset,zoom,hit,hitLine} from './map.js'
 const $=id=>document.getElementById(id)
@@ -32,28 +32,46 @@ function time(v){
  renderSpeed()
 }
 function renderSpeed(){
- const running=speed&&!pausedByTool
+ const running=pausedByTool?0:speed
  $('speed').innerHTML=btn('speed:'+(running?0:1),icon(running?'pause':'play',17),running?'':'active','aria-label="'+(running?'Pause':'Start mit 1×')+'"')+
  [1,5,30,120].map(v=>btn('speed:'+v,v+'×',v===running?'active':'')).join('')
 }
 function hud(){
- const metric=(a,l,v,cl='')=>btn(a,'<div><span>'+l+'</span><b>'+v+'</b></div>','metric '+cl)
- $('metrics').innerHTML=metric('money','Budget €',num(g.cash,g.cash>999?0:1)+' Mio.',g.cash<0?'warn':'')+
- metric('layer:prod','Erzeugung',num(r.generation,0)+' MW')+metric('layer:demand','Bedarf',num(r.demand,0)+' MW')+
- metric('layer:supply',r.short>.01?'Fehlmenge':'Versorgt',r.short>.01?num(Math.ceil(r.short),0)+' MW':pct(r.supply),r.short>.01?'warn':'')
+ // Keep buttons mounted while fast-forwarding, including between touch down and release.
+ const values=[
+  ['money','Budget €',num(g.cash,g.cash>999?0:1)+' Mio.',g.cash<0],
+  ['layer:prod','Erzeugung',num(r.generation,0)+' MW'],
+  ['layer:demand','Bedarf',num(r.demand,0)+' MW'],
+  ['checkgrid',r.short>.01?'Fehlmenge':'Versorgt',r.short>.01?num(r.short,1)+' MW':pct(r.supply),r.short>.01]
+ ]
+ const metrics=$('metrics')
+ if(!metrics.children.length)metrics.innerHTML=values.map(([a])=>btn(a,'<div><span></span><b></b></div>','metric')).join('')
+ values.forEach(([,label,value,warn],i)=>{
+  const el=metrics.children[i]
+  el.querySelector('span').textContent=label
+  el.querySelector('b').textContent=value
+  el.classList.toggle('warn',!!warn)
+ })
  $('date').innerHTML=icon(r.c.day?'sun':'moon',17)+fmtTime(r.c)
- const task=projects[g.goal],lab=g.lab,busy=g.nodes.find(n=>n.ready>g.tick)
+ const task=projects[g.goal],lab=g.lab,busy=g.nodes.find(n=>tech[n.type].capacity&&n.ready>g.tick)
  const remaining=lab?Math.ceil((lab.end-g.tick)/24):0
  const done=g.goal===0&&r.stats[2].lack<.01
  const title=done?'Anschluss in Betrieb':g.goal===1&&lab?studies[lab.id].name:g.goal===2&&busy?nameOf(busy)+' im Bau':task?.[0]||'Ziel 2050 erreicht'
  const label=done?'Auftrag abschließen':g.goal===1&&lab?'Labor · noch '+remaining+' Mon.':g.goal===2&&busy?'Noch '+Math.ceil((busy.ready-g.tick)/24)+' Monate':task?'Auftrag · +'+task[1]+' Mio. €':'Freies Spiel'
- $('task').innerHTML=btn(done?'speed:1':g.goal===1&&lab?'lab':'mission','<span class="stamp">0'+Math.min(6,g.goal+1)+'</span><div><small>'+label+'</small><strong>'+title+'</strong></div><span class="next">'+icon(done?'play':'right',24)+'</span>')
- renderDock()
+ const taskEl=$('task')
+ if(!taskEl.children.length)taskEl.innerHTML=btn('mission','<span class="stamp"></span><div><small></small><strong></strong></div><span class="next"></span>')
+ taskEl.children[0].dataset.act=done?'speed:1':g.goal===1&&lab?'lab':'mission'
+ taskEl.querySelector('.stamp').textContent='0'+Math.min(6,g.goal+1)
+ taskEl.querySelector('small').textContent=label
+ taskEl.querySelector('strong').textContent=title
+ taskEl.querySelector('.next').innerHTML=icon(done?'play':'right',24)
+ const bar=$('dock').querySelector('i')
+ if(bar)bar.style.width=(lab?100*(1-(lab.end-g.tick)/(24*studies[lab.id].months)):0)+'%'
 }
 function renderDock(){
  const activePanel=panel==='storage'?'plants':panel==='study'?'lab':panel
  $('dock').innerHTML=nav.map(([a,i,title])=>{
-  const bar=a==='lab'&&g.lab?'<i style="width:'+100*(1-(g.lab.end-g.tick)/(24*studies[g.lab.id].months))+'%"></i>':''
+  const bar=a==='lab'?'<i style="width:'+(g.lab?100*(1-(g.lab.end-g.tick)/(24*studies[g.lab.id].months)):0)+'%"></i>':''
   return btn(a,icon(i,23)+title+bar,a===activePanel?'chosen':'')
  }).join('')
 }
@@ -89,7 +107,7 @@ function changeLayer(next){
 }
 function sync(){
  const open=!!panel
- $('panel').hidden=!open;$('dock').hidden=!!build||['node','line','point','confirm'].includes(panel)
+ $('panel').hidden=!open;$('dock').hidden=!!build||['node','line','point','confirm','fix'].includes(panel)
  $('task').hidden=open||!!build
  $('tool').hidden=!build||open
  $('zoom').hidden=open&&innerWidth<800
@@ -130,7 +148,7 @@ function selectTech(id){
 function buildList(id){
  const grid=id==='grid'
  const list=Object.values(tech).filter(t=>t.id!=='city'&&(grid?transformer(t):id==='storage'?t.capacity:!t.capacity&&!transformer(t)))
- const header=grid?option('wire','tower','#254951','Leitung planen','Start und Ziel wählen · automatische Trasse',icon('right'))+option('layer:grid','layers','#207195','Stromnetz anzeigen','Spannungen und Auslastung',icon('right'))+'<h3>Spannung umwandeln</h3>':segments('catalog',[['plants','Kraftwerke'],['storage','Speicher']],id)
+ const header=grid?option('wire','tower','#254951','Leitung planen','Start und Ziel wählen · automatische Trasse',icon('right'))+option('checkgrid','demand','#983819','Engpässe prüfen','Versorgung der nächsten 24 Spielstunden',icon('right'))+option('layer:grid','layers','#207195','Stromnetz anzeigen','Spannungen und Auslastung',icon('right'))+'<h3>Spannung umwandeln</h3>':segments('catalog',[['plants','Kraftwerke'],['storage','Speicher']],id)
  const cards=list.filter(t=>!lock(g,t.id)).map(t=>{
   const desc=(transformer(t)?t.ports.join(' ↔ ')+' kV · '+t.mw+' MW':t.mw+' MW · '+t.ports[0]+' kV'+(t.capacity?' · '+t.capacity+' MWh':''))+' · '+t.months+' Mon.'
   return option('select:'+t.id,t.icon,t.color,t.name,desc,num(cost(g,t),0)+' Mio.')
@@ -177,22 +195,22 @@ function confirmBuild(){
  show('confirm',t.name,
   (q.error?notice(q.error,true):'')+
   row(s.land+' · '+num(s.h*1400,0)+' m',t.mw+' MW · '+t.months+' Mon.')+
-  (t.capacity?row('Speicher',t.capacity+' MWh'):'')+
+  (t.capacity?row(build.peak?'Speicher · Abendspitze':'Speicher',t.capacity+' MWh'):'')+
   (['wind','solar'].includes(t.id)?row('Potenzial',pct(t.id==='wind'?s.wind:s.sun)):'')+
   '<details><summary>Standort und Betrieb</summary>'+row('Abstand / CO₂',num(t.noise/20)+' km · '+num(t.co2,2)+' t/MWh')+row('Anschluss / Lebensdauer',t.ports.join('/')+' kV · '+t.life+' Jahre')+'</details>'+
   segments('tenure',[['lease','Pachten'],['buy','Kaufen']],buy?'buy':'lease')+
   row(buy?'Anlage inkl. Grundstück':'Anlage · '+num(q.rent,2)+' Mio. Pacht/Jahr',money(q.price))+
-  (route?row(nameOf(getNode(g,route.b))+' · '+route.v+' kV',money(route.price)):q.error?'':notice('Kein passender Netzanschluss in Betrieb. Plane einen Trafo oder eine eigene Leitung.'))+
+  (route?row(nameOf(getNode(g,route.b))+' · '+num(route.v,route.v<1?1:0)+' kV',money(route.price)):q.error?'':notice('Kein passender Netzanschluss in Betrieb. Plane einen Trafo oder eine eigene Leitung.'))+
   (q.error?'':(route?btn('connected','Mit Leitung bauen · '+money(total),'primary',total>g.cash?'disabled':''):'')+
   btn('place','Nur Anlage · '+money(q.price),route?'secondary':'primary'))+
   btn('back','Anderen Standort wählen','secondary'),true)
 }
 function wireTool(n=null){
- build={line:true,a:n?.id,v:n&&tech[n.type].ports[0],via:[],stops:[]};buildToolbar()
+ build={line:true,a:n?.id,v:n&&tech[n.type].ports.at(-1),via:[],stops:[]};buildToolbar()
 }
 function checkLine(v){
  const b=build,l=plan(g,b.a,b.b,b.stops,v)
- if(l.error){toast(l.error);b.b=null;buildToolbar();return}
+ if(l.error){toast(l.error);if(v)return;b.b=null;buildToolbar();return}
  b.v=l.v;b.via=l.via
  const start=getNode(g,b.a),end=getNode(g,b.b)
  frameRoute([start,...l.via,end],260)
@@ -207,7 +225,7 @@ function inspect(n){
  let body=row('Anschlüsse',t.ports.join(' / ')+' kV')
  if(city){
   body+=row('Industrieanteil',pct(n.industry||0))+row('Verbrauch',mw(s.demand))+row('Dach-PV',mw(s.roof))+row('Lokaler Speicher',num(n.soc)+' / '+num(s.cap)+' MWh')+
-   row('Ortsnetz',55*n.level+' MW')+(s.lack>.01?notice(mw(s.lack)+' fehlen. Prüfe Leitungen, Ortsnetz und Erzeugung.',true):notice('Vollständig versorgt'))
+   row('Ortsnetz',55*n.level+' MW')+(s.lack>.01?notice(mw(s.lack)+' fehlen.',true)+btn('checkgrid','Ursache prüfen','secondary'):notice('Vollständig versorgt'))
  }else{
   if(n.ready>g.tick)body+=notice('Bau läuft · noch '+Math.ceil((n.ready-g.tick)/24)+' Monate')
   if(lock(g,n.type))body+=notice('Bestandsanlage aus einem früheren Spielstand. Neubau und Erneuerung erfordern Forschung.')
@@ -224,7 +242,7 @@ function inspect(n){
   if(q)body+=btn('suggest:'+n.id,'Vorschlag · '+nameOf(getNode(g,q.b))+' · '+money(q.price),'secondary')
  }
  body+=btn('from:'+n.id,icon('tower')+'Leitung von hier','primary')
- if(city||trafo)body+=btn('upgrade:'+n.id,'Kapazität +'+(city?55:t.mw)+' MW · '+money(city?6:t.price*.65),'secondary')
+ if(city||trafo)body+=btn('upgrade:'+n.id,'Kapazität +'+(city?55:t.mw)+' MW · '+money(upgradeCost(n)),'secondary')
  if(!city){
   if(n.ready<=g.tick)body+=btn('switch:'+n.id,n.enabled?'Abschalten':'Einschalten','secondary')
   if(ageOf(n,g)>t.life*.65&&!lock(g,n.type))body+=btn('renew:'+n.id,'Erneuern · '+money(cost(g,t)*.65),'secondary')
@@ -238,7 +256,7 @@ function inspect(n){
 }
 function inspectLine(l){
  selected=l.id
- show('line','Leitung · '+num(l.v,l.v<1?1:0)+' kV',row('Länge',num(l.km)+' km')+row('Übertragung',mw(Math.abs(r.edges[l.id].flow))+' / '+mw(lineCap(l)))+btn('boost:'+l.id,'Kapazität erhöhen · '+money(l.price*.7),'primary')+btn('remove:'+l.id,'Leitung abbauen','danger'),true)
+ show('line','Leitung · '+num(l.v,l.v<1?1:0)+' kV',row('Länge',num(l.km)+' km')+row('Übertragung',mw(Math.abs(r.edges[l.id].flow))+' / '+mw(lineCap(l)))+btn('boost:'+l.id,'Kapazität erhöhen · '+money(upgradeCost(l)),'primary')+btn('remove:'+l.id,'Leitung abbauen','danger'),true)
 }
 function tap(p){
  if(build){
@@ -248,7 +266,7 @@ function tap(p){
    const n=hit(g,p,27)
    if(!build.a){
     if(!n)return toast('Tippe auf einen Ort, ein Kraftwerk oder einen Trafo.')
-    build.a=n.id;build.v=tech[n.type].ports[0]
+    build.a=n.id;build.v=tech[n.type].ports.at(-1)
    }else if(n){
     build.b=n.id;checkLine();return
    }else{
@@ -266,6 +284,24 @@ function tap(p){
  if(l)return inspectLine(l)
  const s=site(p);infoPoint=p
  show('point',s.land,row('Höhe',num(s.h*1400,0)+' m')+row('Windpotenzial',pct(s.wind))+row('Solarpotenzial',pct(s.sun))+row('Bis zum Wasser',num(Math.max(0,s.rd)/20)+' km')+btn('here','Hier bauen','primary'),true)
+}
+function checkGrid(){
+ const check=bottlenecks(g)
+ const labels=check.outages.map(o=>{
+  const n=getNode(g,o.id)
+  const q=g.lines.some(l=>l.a===o.id||l.b===o.id)?null:suggest(g,n)
+  return option('find:'+o.id,'city','#ab3b17',n.name,q?'Ohne Anschluss':'Fehlmenge',mw(o.lack))+
+    (q?btn('suggest:'+o.id,'Trasse nach '+n.name+' · '+money(q.price),'primary'):'')
+ }).join('')
+ const fixes=check.fixes.map(({asset,saved,price})=>{
+  const label=asset.type?nameOf(asset):nameOf(getNode(g,asset.a))+' – '+nameOf(getNode(g,asset.b))
+  return option('fix:'+asset.id,asset.type?'plus':'tower','#335345',label,'Deckt zusätzlich '+mw(saved),money(price))
+ }).join('')
+ let body=check.short>.01?notice((check.ahead?'Prognose für '+fmtTime(check.clock):'Aktuell')+' · '+mw(check.short)+' fehlen',true)+
+  labels+(fixes?'<h3>Wirkung einzelner Ausbauten</h3>'+fixes+'<p>Jeder Vorschlag wurde für diese Stunde einzeln berechnet. Tippe auf einen Ausbau, um ihn zu prüfen.</p>':
+  '<p>Eine einzelne Verstärkung reicht hier nicht aus. Prüfe fehlende Anschlüsse, abgeschaltete Kraftwerke und freie Erzeugungsleistung.</p>'):
+  notice('Für die nächsten 24 Spielstunden sind alle Orte versorgt.')
+ show('checkgrid','Netzprüfung',body+btn('layer:grid','Zur Netzkarte','secondary'))
 }
 function finance(previous=false){
  const a=previous?g.previous:g.accounts
@@ -292,7 +328,7 @@ function policy(){
  '<h3>Entwicklung</h3>'+events.map(([y,t,d])=>'<p><b>'+(y<=year(g)?'✓ ':'')+y+' · '+t+'</b><br>'+d+'</p>').join(''))
 }
 function menu(){
- show('menu','GRID 2050',notice('Die Zeit pausiert bei offenen Menüs und beim Bauen. Dein Spielstand wird auf diesem Gerät automatisch gespeichert.')+
+ show('menu','GRID 2050',notice('Tippe oben rechts auf „Fehlmenge“ oder „Versorgt“, um Engpässe und passende Ausbauten zu prüfen. Die Zeit pausiert bei offenen Menüs und beim Bauen. Dein Spielstand wird auf diesem Gerät automatisch gespeichert.')+
  btn('mission','Aufträge anzeigen','primary')+
  '<h3>Das Netz steuern</h3><p>Ziehe die Karte und zoome mit zwei Fingern. Tippe auf Orte, Leitungen oder Anlagen für Details und Ausbau. Ein Spieltag steht für einen Monat. Wähle 1× zum Starten oder 120× für den Zeitraffer. Nach einem Auftrag oder Forschungsabschluss hält die Uhr automatisch an.</p>'+
  '<h3>Leitungen verlegen</h3><p>Tippe auf Netz → Leitung. Wähle Start, optional freie Wegpunkte und Ziel. Die Planung schlägt Spannung und Trasse vor. Kreuzungen verbinden sich nicht. Für Spannungswechsel brauchst du einen Trafo.</p>'+
@@ -304,7 +340,7 @@ function mission(){
  const t=projects[g.goal]
  show('mission',t?t[0]:'Transformation geschafft',
  t?'<p>'+t[2]+'</p>'+row('Prämie',money(t[1]))+(g.goal>=3?row('Fortschritt',g.streak+' / 24 Std.'):'')+
- btn('startgoal',g.goal===0?'Trasse anzeigen':g.goal===1?'Zum Labor':g.goal===2?'Speicher planen':'Netz prüfen','primary')+
+ btn('startgoal',g.goal===0?'Trasse anzeigen':g.goal===1?'Zum Labor':g.goal===2?'Speicher planen':g.goal===3?'Engpässe prüfen':'Netz prüfen','primary')+
  '<h3>Aufträge</h3>'+projects.map(([name],i)=>row(name,i<g.goal?'✓':i===g.goal?'Aktiv':'–')).join(''):
  '<p>Deine Region ist versorgt. Du kannst im freien Spiel weitermachen.</p>')
 }
@@ -339,7 +375,7 @@ function action(value){
    const store=g.nodes.find(n=>tech[n.type].capacity)
    if(store){focus(store,true);inspect(store)}
    else {selectTech('pump');build.point={x:460,y:450};build.peak=true;confirmBuild()}
-  }else changeLayer('grid')
+  }else if(g.goal===3)checkGrid();else changeLayer('grid')
   break
  }
  case 'lab':lab();break
@@ -356,7 +392,7 @@ function action(value){
  case 'wire':wireTool();break
  case 'from':wireTool(n);break
  case 'suggest':{
-  const q=suggest(g,n);if(q){wireTool(n);build.b=q.b;checkLine()}break
+  const q=suggest(g,n);if(q){restoreView();wireTool(n);build.b=q.b;checkLine()}break
  }
  case 'voltage':if(build?.b)checkLine(id);break
  case 'undo':if(build.stops.length)build.stops.pop();else build.a=build.v=null;build.via=[...build.stops];buildToolbar();break
@@ -378,15 +414,30 @@ function action(value){
   if(error)return toast(error)
   clear();update();if(!g.goal&&r.stats[2].lack<.01)time(1);toast('Leitung in Betrieb');break
  }
- case 'find':focus(n,true);inspect(n);break
+ case 'find':frameRoute([n],388);inspect(n);break
  case 'line':inspectLine(l);break
  case 'mode':{const store=getNode(g,selected);store.mode=v;update();inspect(store);break}
  case 'switch':n.enabled=!n.enabled;update();inspect(n);break
- case 'upgrade':spend(n.type==='city'?6:tech[n.type].price*.65,()=>{n.level++;clear()});break
+ case 'upgrade':spend(upgradeCost(n),()=>{n.level++;clear()});break
  case 'renew':if(lock(g,n.type))return study(n.type);spend(cost(g,tech[n.type])*.65,()=>{n.born=g.tick;n.enabled=true;n.soc=0;clear()});break
- case 'boost':spend(l.price*.7,()=>{l.level++;clear()});break
+ case 'boost':spend(upgradeCost(l),()=>{l.level++;clear()});break
  case 'remove':show('remove','Rückbau bestätigen',notice(n?'Alle angeschlossenen Leitungen werden mit entfernt. Das Grundstück wird freigegeben.':'Die Verbindung entfällt sofort.',true)+btn('delete:'+id,'Jetzt abbauen','danger')+btn('close','Abbrechen','secondary'));break
  case 'delete':g.nodes=g.nodes.filter(n=>n.id!==id||n.type==='city');g.lines=g.lines.filter(l=>![l.a,l.b,l.id].includes(id));clear();update();break
+ case 'checkgrid':clear();checkGrid();break
+ case 'fix':{
+  const asset=n||l,price=upgradeCost(asset),capacity=n?(n.type==='city'?55:tech[n.type].mw):lineCap(l)/l.level
+  const label=n?nameOf(n):nameOf(getNode(g,l.a))+' – '+nameOf(getNode(g,l.b))
+  selected=id
+  frameRoute(n?[n]:[getNode(g,l.a),...l.via,getNode(g,l.b)],270)
+  show('fix','Ausbau prüfen','<p><b>'+label+'</b></p>'+row('Kapazität',capacity*asset.level+' → '+capacity*(asset.level+1)+' MW')+
+    (price>g.cash?notice('Budget zu niedrig',true):btn('applyfix:'+id,'Verstärken · '+money(price),'primary'))+btn('checkgrid','Zurück zur Netzprüfung','secondary'),true)
+  break
+ }
+ case 'applyfix':{
+  const asset=n||l
+  spend(upgradeCost(asset),()=>{asset.level++;clear()})
+  checkGrid();break
+ }
  case 'money':finance();break
  case 'period':finance(v==='prev');break
  case 'loan':if(loan(g,id)){update();finance();toast(money(id)+' Kredit aufgenommen')}break

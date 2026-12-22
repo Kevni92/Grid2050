@@ -98,7 +98,7 @@ function tag(value,x,y,color='#173738'){
 function marker(g,n,r,layer,selected,build,time){
  const t=tech[n.type],s=r.stats[n.id],city=n.type==='city',bad=s.lack>.01
  const {x,y}=screen(n),pending=n.ready>g.tick
- const size=city?9:16,k=clamp(view.z*1.14,.79,1.35)
+ const size=city?9:16,k=clamp(view.z*1.20,.85,1.35)
  if(x< -80||x>w+80||y< -60||y>h+70)return
  if(selected||bad){
   const radius=selected?24:15+Math.sin(time/460)*2
@@ -129,7 +129,7 @@ function marker(g,n,r,layer,selected,build,time){
  let val=''
  if(pending)val=Math.ceil((n.ready-g.tick)/24)+' Mon.'
  else if(!active(n,g))val='Aus'
- else if(bad&&layer==='terrain')val='−'+Math.ceil(s.lack)+' MW'
+ else if(bad&&layer==='terrain')val='−'+s.lack.toFixed(1).replace('.',',')+' MW'
  else if(layer==='demand'&&city)val=Math.round(s.demand)+' MW'
  else if(layer==='prod'&&!transformer(t))val=Math.round(city?s.roof:s.out)+' MW'
  else if(layer==='air'&&t.co2)val=(s.out*(s.co2??t.co2)).toFixed(1)+' t/h'
@@ -196,7 +196,7 @@ export function draw(g,r,layer,selected,build,time,playing){
  for(const l of g.lines){
   const pts=points(g,l).map(screen),flow=r.edges[l.id].flow,usage=Math.abs(flow)/lineCap(l)
   const major=l.v>=110,highlight=selected===l.id
-  const color=grid&&l.v===20?'#18c6ff':colors[voltages.indexOf(l.v)]
+  const color=colors[voltages.indexOf(l.v)]
   if(!grid&&!highlight){
    ctx.save()
    ctx.globalAlpha=build?.line||build?.route?0.45:layer==='terrain'?.91:.48
